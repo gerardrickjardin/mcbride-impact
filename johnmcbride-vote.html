@@ -2186,6 +2186,9 @@
                 </div>
               </div>
 
+              <!-- Human Bot Verification -->
+              <div id="funnel-bot-guard-slot"></div>
+
               <!-- Signature McBride Gold Button -->
               <button type="submit" class="btn-submit-funnel" id="btn-submit">
                 Show Me How My Input Compares &rarr;
@@ -2352,6 +2355,8 @@
 
             <div class="revote-alert" id="revote-alert">&bull; Please select at least one priority to submit your updated vote.</div>
 
+            <div id="revote-bot-guard-slot" style="display: none;"></div>
+
             <button type="submit" class="btn-submit-revote" id="btn-submit-revote">
               Submit Vote &rarr;
             </button>
@@ -2394,6 +2399,7 @@
     </div>
   </div>
 
+  <script src="bot-guard.js"></script>
   <script>
     // Survey scale button interaction & labels
     const q1Labels = {
@@ -2491,6 +2497,13 @@
     // ── STEP 2: Full form submission & validation ───────────────────────────
     const funnelForm = document.getElementById('funnel-form');
     const btnSubmit  = document.getElementById('btn-submit');
+    const funnelBotGuard = window.McBrideBotGuard
+      ? window.McBrideBotGuard.mountWidget(document.getElementById('funnel-bot-guard-slot'), {
+          form: funnelForm,
+          variant: 'compact',
+          label: 'Verify you are human'
+        })
+      : null;
 
     funnelForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2539,12 +2552,14 @@
 
       if (!valid) return;
 
+      if (funnelBotGuard && !funnelBotGuard.isVerified()) {
+        funnelBotGuard.showError('Please verify you are human to unlock community results.');
+        return;
+      }
+
       // Loading state
       btnSubmit.disabled = true;
       btnSubmit.innerHTML = '<span class="spinner"></span> Verifying Responses...';
-
-      // LeadConnector Webhook (Fail-open)
-      const CRM_ENDPOINT = 'https://services.leadconnectorhq.com/hooks/HC14vh8egp2zHS3mEplC/webhook-trigger/e9bf60b9-1bf6-4f66-9677-545c871e2e0e';
 
       const payload = {
         source: 'john_mcbride_impact_survey_p1',
@@ -2564,14 +2579,13 @@
         page_url: window.location.href
       };
 
-      try {
-        fetch(CRM_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        }).catch(err => console.warn('Webhook note:', err));
-      } catch (err) {
-        console.warn('Webhook non-blocking note:', err);
+      if (funnelBotGuard) {
+        const verifyRes = await funnelBotGuard.submitVerified('submit_crm', payload);
+        if (!verifyRes.ok) {
+          btnSubmit.disabled = false;
+          btnSubmit.innerHTML = 'Show Me How My Input Compares &rarr;';
+          return;
+        }
       }
 
       // Persist in sessionStorage for future reference
@@ -2756,8 +2770,13 @@
 
     // Revote form submission handler
     const revoteForm = document.getElementById('revote-form');
+    const revoteGuardSlot = document.getElementById('revote-bot-guard-slot');
+    let revoteBotGuard = null;
     if (revoteForm) {
-      revoteForm.addEventListener('submit', (e) => {
+      if (window.McBrideBotGuard) {
+        window.McBrideBotGuard.ensureHoneypot(revoteForm);
+      }
+      revoteForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const checkedBoxes = Array.from(document.querySelectorAll('input[name="revote_priority"]:checked'));
 
@@ -2768,28 +2787,56 @@
         }
 
         const selectedPriorities = checkedBoxes.map(cb => cb.value);
+        const updatePayload = {
+          event: 'revote_priority_update',
+          name: sessionStorage.getItem('mcb_name') || 'Anonymous Member',
+          email: sessionStorage.getItem('mcb_email') || '',
+          priorities: selectedPriorities,
+          timestamp: new Date().toISOString()
+        };
+
+        const btnSubmitRevote = document.getElementById('btn-submit-revote');
+        if (window.McBrideBotGuard) {
+          if (revoteBotGuard) {
+            if (!revoteBotGuard.isVerified()) {
+              revoteBotGuard.showError('Please verify you are human to submit your vote.');
+              return;
+            }
+            if (btnSubmitRevote) btnSubmitRevote.disabled = true;
+            const check = await revoteBotGuard.submitVerified('submit_crm', updatePayload);
+            if (btnSubmitRevote) btnSubmitRevote.disabled = false;
+            if (!check.ok) return;
+          } else {
+            if (btnSubmitRevote) btnSubmitRevote.disabled = true;
+            const followUp = await window.McBrideBotGuard.submitFollowUpIfSessionHuman(revoteForm, 'submit_crm', updatePayload, e);
+            if (btnSubmitRevote) btnSubmitRevote.disabled = false;
+            if (followUp.needsInteractiveVerify && revoteGuardSlot) {
+              revoteGuardSlot.style.display = 'block';
+              revoteBotGuard = window.McBrideBotGuard.mountWidget(revoteGuardSlot, {
+                form: revoteForm,
+                variant: 'compact',
+                label: 'Verify you are human'
+              });
+              revoteBotGuard.showError('Please check "Verify you are human" to record your vote.');
+              return;
+            }
+            if (!followUp.ok) {
+              const alertBox = document.getElementById('revote-alert');
+              if (alertBox) {
+                alertBox.textContent = `• ${followUp.error || 'Bot verification failed.'}`;
+                alertBox.classList.add('show');
+              }
+              return;
+            }
+          }
+        }
+
         sessionStorage.setItem('mcb_revote_priorities', JSON.stringify(selectedPriorities));
 
         const toast = document.getElementById('revote-toast');
         if (toast) {
           toast.style.display = 'flex';
         }
-
-        // Send updated vote event to webhook
-        try {
-          const updatePayload = {
-            event: 'revote_priority_update',
-            name: sessionStorage.getItem('mcb_name') || 'Anonymous Member',
-            email: sessionStorage.getItem('mcb_email') || '',
-            priorities: selectedPriorities,
-            timestamp: new Date().toISOString()
-          };
-          fetch(CRM_ENDPOINT, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updatePayload)
-          }).catch(err => console.warn('Revote webhook note:', err));
-        } catch (err) {}
       });
     }
 
@@ -2831,6 +2878,9 @@
           mainStage.style.removeProperty('display');
           mainStage.style.opacity = '1';
           mainStage.style.transform = 'translateY(0)';
+          btnSubmit.disabled = false;
+          btnSubmit.innerHTML = 'Show Me How My Input Compares &rarr;';
+          if (funnelBotGuard) funnelBotGuard.reset();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       });

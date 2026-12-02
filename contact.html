@@ -59,10 +59,10 @@
       </div>
 
       <div class="contact-card">
-        <div class="contact-embed-wrapper">
+        <div class="contact-embed-wrapper" data-mcb-iframe-gate="true" data-mcb-embed-script="https://link.visioncontrol.io/js/form_embed.js">
           <iframe
-            src="https://link.visioncontrol.io/widget/form/XoSwIDzedwrtsUeBLcrl"
-            style="width:100%;height:100%;min-height:827px;border:none;border-radius:12px;display:block;"
+            data-gated-src="https://link.visioncontrol.io/widget/form/XoSwIDzedwrtsUeBLcrl"
+            style="width:100%;height:100%;min-height:827px;border:none;border-radius:12px;display:none;"
             id="inline-XoSwIDzedwrtsUeBLcrl" 
             data-layout="{'id':'INLINE'}"
             data-trigger-type="alwaysShow"
@@ -80,7 +80,6 @@
             title="Opt-In (A2P)"
           >
           </iframe>
-          <script src="https://link.visioncontrol.io/js/form_embed.js"></script>
         </div>
       </div>
 
@@ -141,7 +140,7 @@
         <div class="footer-col">
           <h4>Newsletter</h4>
           <p class="caption-sm" style="color: #2d3748; font-weight: 500;">Subscribe for weekly impact reports and updates.</p>
-          <form class="footer-newsletter-form" onsubmit="event.preventDefault(); alert('Thank you for subscribing!');">
+          <form class="footer-newsletter-form">
             <input type="email" placeholder="Your email address" required class="footer-newsletter-input">
             <button type="submit" class="btn-newsletter-submit">Join</button>
           </form>
@@ -159,6 +158,7 @@
     </div>
   </footer>
 
+  <script src="bot-guard.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -980,6 +980,8 @@
           </div>
         </div>
 
+        <div id="vote-component-bot-guard"></div>
+
         <button type="submit" class="btn-submit-vote" id="btn-submit-vote">
           Submit Vote &amp; View Live Results &rarr;
         </button>
@@ -1147,6 +1149,7 @@
 
   </main>
 
+  <script src="bot-guard.js"></script>
   <script>
     // Priority Card Selection Toggle
     document.querySelectorAll('.priority-checkbox-card').forEach(card => {
@@ -1171,6 +1174,13 @@
     const formPanel = document.getElementById('form-view-panel');
     const resultsPanel = document.getElementById('results-dashboard-panel');
     const formAlert = document.getElementById('form-alert');
+    const voteBotGuard = window.McBrideBotGuard
+      ? window.McBrideBotGuard.mountWidget(document.getElementById('vote-component-bot-guard'), {
+          form: voteForm,
+          variant: 'standard',
+          label: 'Verify you are human'
+        })
+      : null;
 
     voteForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1199,39 +1209,46 @@
 
       if (!valid) return;
 
+      if (voteBotGuard && !voteBotGuard.isVerified()) {
+        voteBotGuard.showError('Please verify you are human before casting your vote.');
+        return;
+      }
+
       const votes = Array.from(checked).map(c => c.value);
 
       // Button feedback
       btnSubmit.disabled = true;
       btnSubmit.textContent = 'Verifying Vote...';
 
-      // LeadConnector Webhook (Fail-open)
-      const CRM_ENDPOINT = 'https://services.leadconnectorhq.com/hooks/HC14vh8egp2zHS3mEplC/webhook-trigger/e9bf60b9-1bf6-4f66-9677-545c871e2e0e';
       const nameParts = nameVal.split(' ');
       const firstName = nameParts[0] || '';
       const lastName = nameParts.slice(1).join(' ') || '';
+      const phoneInp = document.getElementById('field-phone');
+      const phoneVal = phoneInp ? phoneInp.value.trim() : '';
 
-      try {
-        fetch(CRM_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            source: 'mcbride_impact_component_vote',
-            name: nameVal,
-            full_name: nameVal,
-            first_name: firstName,
-            last_name: lastName,
-            organization: orgVal,
-            company: orgVal,
-            email: emailVal,
-            votes: votes,
-            vote_selections: votes,
-            vote_summary: votes.join(', '),
-            submitted_at: new Date().toISOString()
-          })
-        }).catch(err => console.warn('Webhook note:', err));
-      } catch (err) {
-        console.warn('Webhook non-blocking note:', err);
+      const votePayload = {
+        source: 'mcbride_impact_component_vote',
+        name: nameVal,
+        full_name: nameVal,
+        first_name: firstName,
+        last_name: lastName,
+        organization: orgVal,
+        company: orgVal,
+        email: emailVal,
+        phone: phoneVal,
+        votes: votes,
+        vote_selections: votes,
+        vote_summary: votes.join(', '),
+        submitted_at: new Date().toISOString()
+      };
+
+      if (voteBotGuard) {
+        const verifyRes = await voteBotGuard.submitVerified('submit_crm', votePayload);
+        if (!verifyRes.ok) {
+          btnSubmit.disabled = false;
+          btnSubmit.innerHTML = 'Submit Vote &amp; View Live Results &rarr;';
+          return;
+        }
       }
 
       // Populate results greeting
@@ -1286,8 +1303,14 @@
     // Revote Component Submission Handler
     const revoteCompForm = document.getElementById('revote-component-form');
     if (revoteCompForm) {
+      if (window.McBrideBotGuard) {
+        window.McBrideBotGuard.ensureHoneypot(revoteCompForm);
+      }
       revoteCompForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        if (e.isTrusted === false) return;
+        const hp = revoteCompForm.querySelector('input[name="mcb_website_url_hp"]');
+        if (hp && hp.value.trim().length > 0) return;
         const p1 = document.getElementById('r-p1').checked;
         const p2 = document.getElementById('r-p2').checked;
         const p3 = document.getElementById('r-p3').checked;

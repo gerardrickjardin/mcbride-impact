@@ -310,26 +310,68 @@ document.addEventListener('DOMContentLoaded', () => {
   // SIGN UP FORM SUBMISSION HANDLER
   const signupForm = document.getElementById('mcbride-signup-form');
   if (signupForm) {
-    signupForm.addEventListener('submit', function(e) {
+    const signupGuardSlot = document.getElementById('signup-bot-guard-slot');
+    const signupBotGuard =
+      window.McBrideBotGuard && signupGuardSlot
+        ? window.McBrideBotGuard.mountWidget(signupGuardSlot, {
+            form: signupForm,
+            variant: 'standard',
+            label: 'Verify you are human'
+          })
+        : null;
+
+    signupForm.addEventListener('submit', async function(e) {
       e.preventDefault();
+      if (e.isTrusted === false) return;
+
       const submitBtn = document.getElementById('signup-submit-btn');
       const successMsg = document.getElementById('signup-success-msg');
 
-      const firstName = document.getElementById('first-name')?.value || '';
-      const lastName = document.getElementById('last-name')?.value || '';
-      const email = document.getElementById('signup-email')?.value || '';
-      const phone = document.getElementById('signup-phone')?.value || '';
-      const org = document.getElementById('signup-org')?.value || '';
-      const position = document.getElementById('signup-position')?.value || '';
+      const firstName = (document.getElementById('first-name')?.value || '').trim();
+      const lastName = (document.getElementById('last-name')?.value || '').trim();
+      const email = (document.getElementById('email')?.value || document.getElementById('signup-email')?.value || '').trim();
+      const phone = (document.getElementById('phone')?.value || document.getElementById('signup-phone')?.value || '').trim();
+      const org = (document.getElementById('organization')?.value || document.getElementById('signup-org')?.value || '').trim();
+      const position = (document.getElementById('position')?.value || document.getElementById('signup-position')?.value || '').trim();
+      const message = (document.getElementById('message')?.value || '').trim();
+
+      if (!signupBotGuard || !signupBotGuard.isVerified()) {
+        if (signupBotGuard) {
+          signupBotGuard.showError('Please check "Verify you are human" before submitting.');
+        }
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = 'Verifying...';
+      }
+
+      const check = await signupBotGuard.submitVerified('verify_only', {
+        source: 'signup_page',
+        first_name: firstName,
+        last_name: lastName,
+        email,
+        phone,
+        organization: org,
+        position
+      });
+
+      if (!check.ok) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = 'Submit Information';
+        }
+        return;
+      }
 
       const mailSubject = encodeURIComponent("Website Sign Up Submission");
       const mailBody = encodeURIComponent(
-        `Hello McBride Impact Team,\n\nHere is a new sign up request from the McBride Impact website:\n\nName: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone}\nOrganization: ${org}\nPosition: ${position}\n\nThank you!`
+        `Hello McBride Impact Team,\n\nHere is a new verified sign up request from the McBride Impact website:\n\nName: ${firstName} ${lastName}\nEmail: ${email}\nPhone: ${phone}\nOrganization: ${org}\nPosition: ${position}${message ? `\nMessage: ${message}` : ''}\n\nThank you!`
       );
       window.location.href = `mailto:admin@mcbrideimpact.org?subject=${mailSubject}&body=${mailBody}`;
 
       if (submitBtn) {
-        submitBtn.disabled = true;
         submitBtn.innerText = 'Submitting...';
       }
       setTimeout(() => {
@@ -342,15 +384,55 @@ document.addEventListener('DOMContentLoaded', () => {
   // HERO BLUEPRINT FORM SUBMISSION HANDLER
   const heroForm = document.getElementById('hero-blueprint-form');
   if (heroForm) {
-    heroForm.addEventListener('submit', function(e) {
+    const heroGuardSlot = document.getElementById('hero-bot-guard-slot');
+    const heroBotGuard =
+      window.McBrideBotGuard && heroGuardSlot
+        ? window.McBrideBotGuard.mountWidget(heroGuardSlot, {
+            form: heroForm,
+            variant: 'compact',
+            label: 'Verify you are human'
+          })
+        : null;
+
+    heroForm.addEventListener('submit', async function(e) {
       e.preventDefault();
+      if (e.isTrusted === false) return;
+
       const submitBtn = document.getElementById('hero-blueprint-btn');
       const successMsg = document.getElementById('hero-form-success');
 
-      const name = document.getElementById('hero-name')?.value || '';
-      const org = document.getElementById('hero-org')?.value || '';
-      const email = document.getElementById('hero-email')?.value || '';
-      const phone = document.getElementById('hero-phone')?.value || '';
+      const name = (document.getElementById('hero-name')?.value || '').trim();
+      const org = (document.getElementById('hero-org')?.value || '').trim();
+      const email = (document.getElementById('hero-email')?.value || '').trim();
+      const phone = (document.getElementById('hero-phone')?.value || '').trim();
+
+      if (!heroBotGuard || !heroBotGuard.isVerified()) {
+        if (heroBotGuard) {
+          heroBotGuard.showError('Please verify you are human to receive the blueprint.');
+        }
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = 'Verifying...';
+      }
+
+      const check = await heroBotGuard.submitVerified('verify_only', {
+        source: 'hero_blueprint_form',
+        name,
+        organization: org,
+        email,
+        phone
+      });
+
+      if (!check.ok) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = 'Send Me the Blueprint';
+        }
+        return;
+      }
 
       const mailSubject = encodeURIComponent("Impact for Change Blueprint Request");
       const mailBody = encodeURIComponent(
@@ -359,7 +441,6 @@ document.addEventListener('DOMContentLoaded', () => {
       window.location.href = `mailto:admin@mcbrideimpact.org?subject=${mailSubject}&body=${mailBody}`;
 
       if (submitBtn) {
-        submitBtn.disabled = true;
         submitBtn.innerText = 'Sending...';
       }
       setTimeout(() => {
